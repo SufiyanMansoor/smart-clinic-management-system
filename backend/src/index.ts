@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
+import { requestLogger } from './middleware/requestLogger.js';
 import authRoutes from './routes/auth.js';
 import orgRoutes from './routes/organizations.js';
 import patientRoutes from './routes/patients.js';
@@ -18,6 +19,8 @@ import { prisma } from './lib/prisma.js';
 
 const app = express();
 
+app.set('trust proxy', 1);
+app.use(requestLogger);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(compression());
 app.use(cors({
@@ -36,6 +39,14 @@ const limiter = rateLimit({
   message: { errors: [{ message: 'Too many requests, please try again later' }] },
 });
 app.use('/v1', limiter);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { errors: [{ message: 'Too many login attempts, please try again later' }] },
+});
 
 app.get('/health', async (_req, res) => {
   try {
@@ -60,6 +71,7 @@ app.get('/', (_req, res) => {
   });
 });
 
+app.use('/v1/auth/login', authLimiter);
 app.use('/v1/auth', authRoutes);
 app.use('/v1', orgRoutes);
 app.use('/v1/patients', patientRoutes);

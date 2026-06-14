@@ -2,25 +2,26 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Stethoscope, BookOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { useToast } from '../lib/toast';
 import { ALL_ROLE_GUIDES } from '../data/userGuide';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('reception@healthfirst.com');
   const [password, setPassword] = useState('password123');
-  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  const { success, error: toastError } = useToast();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
     setLoading(true);
     try {
       await login(email, password);
+      success('Welcome back! Dashboard load ho raha hai...');
       navigate('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      toastError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setLoading(false);
     }
@@ -73,9 +74,13 @@ export default function LoginPage() {
               <label className="label">Password</label>
               <input type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
-            {error && <p className="text-red-600 text-sm">{error}</p>}
             <button type="submit" className="btn-primary w-full" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? (
+                <span className="flex items-center justify-center gap-2">
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Signing in...
+                </span>
+              ) : 'Sign In'}
             </button>
           </form>
 

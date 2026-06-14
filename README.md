@@ -52,36 +52,46 @@ App: http://localhost:5173
 
 ## Deploy to GitHub + Live Website
 
+**Live site:** https://sufiyanmansoor.github.io/smart-clinic-management-system/
+
 ### Step 1: Push to GitHub
-```bash
-git init
-git add .
-git commit -m "Initial commit: Smart Clinic Management System"
-gh repo create smart-clinic-management-system --public --source=. --push
+Already deployed at: https://github.com/SufiyanMansoor/smart-clinic-management-system
+
+### Step 2: Redeploy Frontend (manual)
+```powershell
+.\scripts\deploy-pages.ps1
+# With backend URL after Render deploy:
+.\scripts\deploy-pages.ps1 -ApiUrl "https://smart-clinic-api.onrender.com"
 ```
 
-### Step 2: Enable GitHub Pages
-1. GitHub repo → **Settings** → **Pages**
-2. Source: **GitHub Actions**
-3. Push to `main` branch — workflow auto-deploys frontend
-
-Live URL: `https://YOUR_USERNAME.github.io/smart-clinic-management-system/`
+### Step 2b: Auto-deploy via GitHub Actions (optional)
+Run once in terminal (workflow scope chahiye):
+```bash
+gh auth refresh -h github.com -s workflow
+git add .github/workflows/
+git commit -m "Add CI and Pages workflows"
+git push origin main
+```
+Then: GitHub repo → **Settings** → **Pages** → Source: **GitHub Actions**
 
 ### Step 3: Deploy Backend on Render (Free)
-1. Go to [render.com](https://render.com) → New → **Blueprint**
-2. Connect your GitHub repo — uses `render.yaml` automatically
-3. After deploy, copy API URL (e.g. `https://smart-clinic-api.onrender.com`)
+1. Go to [render.com](https://render.com) → Sign up with GitHub
+2. **New** → **Blueprint** → Connect repo `smart-clinic-management-system`
+3. Set environment variable `CORS_ORIGINS`:
+   ```
+   https://sufiyanmansoor.github.io,http://localhost:5173
+   ```
+4. Deploy — copy API URL (e.g. `https://smart-clinic-api.onrender.com`)
 
 ### Step 4: Connect Frontend to Backend
-1. GitHub repo → **Settings** → **Secrets and variables** → **Actions**
-2. Add secret: `VITE_API_URL` = `https://smart-clinic-api.onrender.com`
-3. Re-run deploy workflow (Actions → Deploy Frontend → Run workflow)
+Redeploy frontend with API URL:
+```powershell
+.\scripts\deploy-pages.ps1 -ApiUrl "https://smart-clinic-api.onrender.com"
+```
+Or add GitHub secret `VITE_API_URL` and use Actions workflow.
 
 ### Step 5: CORS on Render
-In Render dashboard → Environment → set:
-```
-CORS_ORIGINS=https://YOUR_USERNAME.github.io,http://localhost:5173
-```
+Already set in Step 3. Verify in Render dashboard → Environment.
 
 ---
 
