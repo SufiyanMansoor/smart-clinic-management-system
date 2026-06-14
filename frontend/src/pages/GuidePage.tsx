@@ -84,7 +84,7 @@ function RoleGuideDetail({ guide }: { guide: RoleGuide }) {
   );
 }
 
-export default function HelpPageContent({ showLoginLink = true }: { showLoginLink?: boolean }) {
+function HelpPageContent({ showLoginLink = true }: { showLoginLink?: boolean }) {
   const [tab, setTab] = useState<Tab>('run');
   const [selectedRole, setSelectedRole] = useState<UserRole>('RECEPTIONIST');
 
