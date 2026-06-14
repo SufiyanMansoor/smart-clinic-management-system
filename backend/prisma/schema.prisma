@@ -1,0 +1,491 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DOCTOR
+  RECEPTIONIST
+  NURSE
+  LAB_TECH
+  ADMIN
+}
+
+enum AppointmentType {
+  ONLINE
+  WALK_IN
+  TELECONSULTATION
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum EncounterStatus {
+  OPEN
+  SIGNED
+  LOCKED
+}
+
+enum LabOrderStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  VERIFIED
+  CANCELLED
+}
+
+enum ModuleStatus {
+  UPLOADED
+  VALIDATED
+  ACTIVE
+  INACTIVE
+  FAILED
+}
+
+enum InventoryTxnType {
+  RESTOCK
+  DISPENSE
+  ADJUSTMENT
+  EXPIRED
+}
+
+model Organization {
+  id              String   @id @default(uuid())
+  name            String
+  defaultLocale   String   @default("en")
+  defaultCurrency String   @default("USD")
+  dataRegion      String   @default("us-east")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  clinics      Clinic[]
+  users        User[]
+  patients     Patient[]
+  appointments Appointment[]
+  modules      SmartModule[]
+  auditLogs    AuditLog[]
+  smartAlerts  SmartAlert[]
+}
+
+model Clinic {
+  id           String   @id @default(uuid())
+  organizationId String
+  name         String
+  address      String?
+  timezone     String   @default("UTC")
+  locale       String   @default("en")
+  currencyCode String   @default("USD")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  departments  Department[]
+  assignments  StaffAssignment[]
+  appointments Appointment[]
+  inventory    InventoryItem[]
+  patientLinks PatientClinicLink[]
+}
+
+model Department {
+  id        String   @id @default(uuid())
+  clinicId  String
+  name      String
+  code      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic       Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  assignments  StaffAssignment[]
+  appointments Appointment[]
+}
+
+model User {
+  id             String   @id @default(uuid())
+  organizationId String
+  email          String   @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  phone          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignments  StaffAssignment[]
+  appointments Appointment[]     @relation("DoctorAppointments")
+  encounters   Encounter[]
+  auditLogs    AuditLog[]
+}
+
+model StaffAssignment {
+  id           String   @id @default(uuid())
+  userId       String
+  clinicId     String
+  departmentId String?
+  role         UserRole
+  effectiveFrom DateTime @default(now())
+  effectiveTo   DateTime?
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinic     Clinic      @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id])
+
+  @@unique([userId, clinicId, departmentId, role])
+}
+
+model Patient {
+  id              String   @id @default(uuid())
+  organizationId  String
+  mrn             String
+  firstName       String
+  lastName        String
+  email           String?
+  phone           String?
+  dateOfBirth     DateTime?
+  gender          String?
+  address         String?
+  preferredLocale String   @default("en")
+  insuranceInfo   String?
+  allergies       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clinicLinks  PatientClinicLink[]
+  appointments Appointment[]
+  feedback     Feedback[]
+  notifications SmartNotification[]
+  vaccinations  VaccinationRecord[]
+  chatMessages  ChatMessage[]
+
+  @@unique([organizationId, mrn])
+}
+
+model PatientClinicLink {
+  id        String @id @default(uuid())
+  patientId String
+  clinicId  String
+  localMrn  String?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinic  Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, clinicId])
+}
+
+model Appointment {
+  id              String            @id @default(uuid())
+  organizationId  String
+  clinicId        String
+  departmentId    String
+  patientId       String
+  doctorId        String?
+  type            AppointmentType
+  status          AppointmentStatus @default(SCHEDULED)
+  scheduledAt     DateTime
+  durationMinutes Int               @default(30)
+  reason          String?
+  noShowRiskScore Float?
+  queueNumber     Int?
+  moduleMetadata  String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clinic       Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  department   Department   @relation(fields: [departmentId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  doctor       User?        @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  encounter    Encounter?
+  teleconsult  TeleconsultSession?
+}
+
+model Encounter {
+  id            String          @id @default(uuid())
+  appointmentId String          @unique
+  doctorId      String
+  status        EncounterStatus @default(OPEN)
+  chiefComplaint String?
+  signedAt      DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  doctor      User            @relation(fields: [doctorId], references: [id])
+  vitals      VitalSign[]
+  notes       ClinicalNote[]
+  coding      CodingSuggestion[]
+  prescriptions Prescription[]
+  labOrders   LabOrder[]
+  invoices    Invoice[]
+}
+
+model VitalSign {
+  id          String   @id @default(uuid())
+  encounterId String
+  bloodPressure String?
+  heartRate   Int?
+  temperature Float?
+  spO2        Int?
+  weight      Float?
+  height      Float?
+  notes       String?
+  recordedAt  DateTime @default(now())
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+}
+
+model ClinicalNote {
+  id          String   @id @default(uuid())
+  encounterId String
+  content     String
+  source      String   @default("manual")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+}
+
+model CodingSuggestion {
+  id          String   @id @default(uuid())
+  encounterId String
+  system      String
+  code        String
+  description String?
+  confidence  Float
+  accepted    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+}
+
+model Prescription {
+  id          String   @id @default(uuid())
+  encounterId String
+  medication  String
+  dosage      String
+  frequency   String
+  duration    String?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+}
+
+model LabOrder {
+  id          String         @id @default(uuid())
+  encounterId String
+  testName    String
+  testCode    String?
+  status      LabOrderStatus @default(PENDING)
+  priority    String         @default("routine")
+  sampleId    String?
+  resultJson  String?
+  critical    Boolean        @default(false)
+  verifiedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+}
+
+model InventoryItem {
+  id         String    @id @default(uuid())
+  clinicId   String
+  sku        String
+  name       String
+  category   String    @default("medicine")
+  quantity   Int       @default(0)
+  unit       String    @default("units")
+  reorderLevel Int     @default(10)
+  expiryDate DateTime?
+  batchNumber String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  clinic       Clinic                @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  transactions InventoryTransaction[]
+
+  @@unique([clinicId, sku])
+}
+
+model InventoryTransaction {
+  id        String           @id @default(uuid())
+  itemId    String
+  txnType   InventoryTxnType
+  quantity  Int
+  notes     String?
+  createdAt DateTime         @default(now())
+
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id              String   @id @default(uuid())
+  encounterId     String
+  subtotal        Float
+  tax             Float    @default(0)
+  discount        Float    @default(0)
+  total           Float
+  currencyCode    String   @default("USD")
+  eligibilityJson String?
+  status          String   @default("pending")
+  createdAt       DateTime @default(now())
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  payments  Payment[]
+}
+
+model Payment {
+  id        String   @id @default(uuid())
+  invoiceId String
+  amount    Float
+  method    String
+  reference String?
+  createdAt DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Feedback {
+  id        String   @id @default(uuid())
+  patientId String
+  clinicId  String
+  rating    Int
+  comment   String?
+  sentiment String?
+  themes    String?
+  createdAt DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model SmartModule {
+  id             String       @id @default(uuid())
+  organizationId String
+  moduleId       String
+  name           String
+  version        String
+  status         ModuleStatus @default(UPLOADED)
+  manifestJson   String
+  scopeJson      String?
+  configJson     String?
+  packagePath    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  auditLogs    ModuleAuditLog[]
+
+  @@unique([organizationId, moduleId, version])
+}
+
+model ModuleAuditLog {
+  id        String   @id @default(uuid())
+  moduleId  String
+  action    String
+  actorId   String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  module SmartModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String
+  actorId        String?
+  resource       String
+  action         String
+  details        String?
+  ipAddress      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id])
+}
+
+model SmartNotification {
+  id             String    @id @default(uuid())
+  organizationId String
+  patientId      String
+  appointmentId  String?
+  channel        String
+  type           String
+  message        String
+  status         String    @default("pending")
+  scheduledAt    DateTime
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model VaccinationRecord {
+  id          String    @id @default(uuid())
+  patientId   String
+  vaccineName String
+  doseNumber  Int
+  dueDate     DateTime
+  givenDate   DateTime?
+  status      String    @default("due")
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  patientId String?
+  sender    String
+  message   String
+  language  String   @default("en")
+  response  String?
+  intent    String?
+  createdAt DateTime @default(now())
+
+  patient Patient? @relation(fields: [patientId], references: [id])
+}
+
+model TeleconsultSession {
+  id            String    @id @default(uuid())
+  appointmentId String    @unique
+  consentGiven  Boolean   @default(false)
+  recordingUrl  String?
+  transcript    String?
+  status        String    @default("waiting")
+  startedAt     DateTime?
+  endedAt       DateTime?
+  createdAt     DateTime  @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+}
+
+model SmartAlert {
+  id             String   @id @default(uuid())
+  organizationId String
+  clinicId       String?
+  type           String
+  severity       String
+  title          String
+  details        String
+  resourceId     String?
+  acknowledged   Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
